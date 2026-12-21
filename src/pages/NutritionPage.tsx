@@ -19,19 +19,22 @@ import {
   getOrCreateDailySummary
 } from '../db/database';
 import type { FoodCategory, FoodItem, MealTemplate, MealType, NutritionPlan } from '../db/types';
-import { MEAL_LABELS } from '../utils/health';
-import { DateStrip } from '../components/DateStrip';
+import { formatTimeHM, MEAL_LABELS } from '../utils/health';
+import { CalendarBar } from '../components/CalendarBar';
 import { MacroBar } from '../components/Charts';
+import { NumberInput } from '../components/NumberInput';
+import type { LiveClockState } from '../hooks/useLiveClock';
 
 interface NutritionPageProps {
   dateKey: string;
   onChangeDate: (next: string) => void;
+  clock: LiveClockState;
 }
 
 const PRIMARY_MEALS: MealType[] = [0, 1, 2, 3];
 const EXTRA_MEALS: MealType[] = [4, 5];
 
-export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeDate }) => {
+export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeDate, clock }) => {
   const [pickerMeal, setPickerMeal] = useState<MealType | null>(null);
   const [pickerTab, setPickerTab] = useState<'all' | 'fav' | 'templates' | 'custom'>('all');
   const [search, setSearch] = useState('');
@@ -39,6 +42,8 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
   const [useGramMode, setUseGramMode] = useState(false);
   const [portionQty, setPortionQty] = useState<number>(1);
   const [toast, setToast] = useState<string>('');
+  const [savingTplMeal, setSavingTplMeal] = useState<MealType | null>(null);
+  const [tplNameDraft, setTplNameDraft] = useState('');
 
   // Custom food form
   const [cfName, setCfName] = useState('');
@@ -179,14 +184,21 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
     setPickerTab('all');
   };
 
-  const handleSaveMealAsTemplate = async (mealType: MealType) => {
+  const openSaveTemplateModal = (mealType: MealType) => {
     const mealLogs = logsByMeal[mealType] ?? [];
     if (mealLogs.length === 0) return;
-    const name = prompt('给这个套餐起个名字（如：减脂高蛋白早餐）', `我的${MEAL_LABELS[mealType]}套餐`);
-    if (!name?.trim()) return;
+    setTplNameDraft(`我的${MEAL_LABELS[mealType]}套餐`);
+    setSavingTplMeal(mealType);
+  };
+
+  const handleConfirmSaveTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingTplMeal === null || !tplNameDraft.trim()) return;
+    const mealLogs = logsByMeal[savingTplMeal] ?? [];
+    if (mealLogs.length === 0) return;
     await db.mealTemplates.add({
-      name: name.trim(),
-      meal_type: mealType,
+      name: tplNameDraft.trim(),
+      meal_type: savingTplMeal,
       items: mealLogs.map((l) => ({
         food_id: l.food_id,
         food_name: l.food_name,
@@ -202,7 +214,9 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
       use_count: 1,
       created_at: Date.now()
     });
-    showToast(`已保存套餐「${name.trim()}」`);
+    const savedName = tplNameDraft.trim();
+    setSavingTplMeal(null);
+    showToast(`已保存套餐「${savedName}」`);
   };
 
   const handleApplyTemplate = async (tpl: MealTemplate) => {
@@ -256,15 +270,16 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
         </div>
       )}
 
-      <DateStrip
+      <CalendarBar
         dateKey={dateKey}
         onChange={onChangeDate}
+        clock={clock}
         rightSlot={
           <button
             onClick={() => setShowPlanModal(true)}
-            className="flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 active:scale-95 transition"
+            className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 active:scale-95 transition"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-3 h-3" />
             {summary?.nutrition_plan_name ?? '饮食方案'}
           </button>
         }
@@ -351,7 +366,7 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
                     </button>
                   ) : (
                     <button
-                      onClick={() => void handleSaveMealAsTemplate(mealType)}
+                      onClick={() => openSaveTemplateModal(mealType)}
                       className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-amber-500"
                       title="存为我的套餐模板"
                     >
@@ -381,6 +396,9 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
                       <div className="min-w-0">
                         <div className="font-medium text-slate-800 dark:text-slate-100 truncate">
                           {item.food_name}
+                          <span className="ml-1.5 text-[10px] font-normal text-slate-400 tabular-nums">
+                            {formatTimeHM(item.created_at)}
+                          </span>
                         </div>
                         <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
                           {item.unit_qty}
@@ -499,11 +517,12 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
                   {/* Amount input + Quick Chips */}
                   <div className="space-y-2.5">
                     <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        step={useGramMode ? '10' : '0.5'}
+                      <NumberInput
+                        allowDecimal
+                        min={0.1}
+                        emptyFallback={useGramMode ? 100 : 1}
                         value={portionQty}
-                        onChange={(e) => setPortionQty(Math.max(0, parseFloat(e.target.value) || 0))}
+                        onChange={(v) => setPortionQty(v)}
                         className="flex-1 px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xl font-bold text-center tabular-nums outline-none"
                       />
                       <span className="text-sm font-semibold text-slate-500 w-10">
@@ -740,6 +759,41 @@ export const NutritionPage: React.FC<NutritionPageProps> = ({ dateKey, onChangeD
               </>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Save Meal Template Modal (replaces native prompt) */}
+      {savingTplMeal !== null && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmSaveTemplate}
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#111827] p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">存为我的套餐模板</h3>
+              <button
+                type="button"
+                onClick={() => setSavingTplMeal(null)}
+                className="text-slate-400"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <input
+              autoFocus
+              required
+              value={tplNameDraft}
+              onChange={(e) => setTplNameDraft(e.target.value)}
+              placeholder="套餐名称（如 减脂高蛋白早餐）"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm outline-none"
+            />
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-2xl bg-emerald-500 text-white text-sm font-semibold"
+            >
+              保存套餐
+            </button>
+          </form>
         </div>
       )}
 

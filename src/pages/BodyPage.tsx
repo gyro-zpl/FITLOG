@@ -23,14 +23,19 @@ import {
   calcEst1RM,
   calcMetabolism,
   calcMovingAverage,
+  formatTimeHM,
   getBmiStatus,
-  getDateKey,
   shiftDateKey
 } from '../utils/health';
 import { KcalBarChart, WeightTrendChart } from '../components/Charts';
+import { CalendarBar } from '../components/CalendarBar';
+import { NumberInput } from '../components/NumberInput';
+import type { LiveClockState } from '../hooks/useLiveClock';
 
 interface BodyPageProps {
   dateKey: string;
+  onChangeDate: (next: string) => void;
+  clock: LiveClockState;
   profile: UserProfile;
 }
 
@@ -57,7 +62,7 @@ async function compressImageToDataUrl(file: File, maxWidth = 720): Promise<strin
   });
 }
 
-export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
+export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, onChangeDate, clock, profile }) => {
   const [subTab, setSubTab] = useState<'metrics' | 'tools' | 'settings'>('metrics');
   const [rangeDays, setRangeDays] = useState<14 | 30 | 90>(30);
   const [showMetricModal, setShowMetricModal] = useState(false);
@@ -110,7 +115,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
 
   // Weight trend data with 7-day moving average
   const weightTrend = useMemo(() => {
-    const startKey = shiftDateKey(getDateKey(), -rangeDays);
+    const startKey = shiftDateKey(clock.todayKey, -rangeDays);
     // Deduplicate to latest weight per date_key ascending
     const byDate = new Map<string, number>();
     const asc = [...(metrics ?? [])].reverse();
@@ -123,12 +128,12 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date_key, value]) => ({ date_key, value }));
     return calcMovingAverage(pts, 7);
-  }, [metrics, rangeDays]);
+  }, [metrics, rangeDays, clock.todayKey]);
 
   // Last 14 days calorie bar series
   const kcalSeries = useMemo(() => {
     const map = new Map((summaries ?? []).map((s) => [s.date_key, s]));
-    const today = getDateKey();
+    const today = clock.todayKey;
     return Array.from({ length: 14 }).map((_, idx) => {
       const k = shiftDateKey(today, idx - 13);
       const s = map.get(k);
@@ -138,7 +143,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
         target: Math.round(s?.target_kcal ?? 2000)
       };
     });
-  }, [summaries]);
+  }, [summaries, clock.todayKey]);
 
   const metabolism = useMemo(
     () => calcMetabolism(profile, latestWeight || 70),
@@ -210,7 +215,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `fitlog-backup-${getDateKey()}.json`;
+    a.download = `fitlog-backup-${clock.todayKey}.json`;
     a.click();
     URL.revokeObjectURL(url);
     flash('已导出完整本地 JSON 备份');
@@ -239,7 +244,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `fitlog-body-${getDateKey()}.csv`;
+    a.download = `fitlog-body-${clock.todayKey}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     flash('已导出 CSV 表格');
@@ -268,7 +273,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
         target_fat_g: metabolism.fatG
       });
     }
-    const today = getDateKey();
+    const today = clock.todayKey;
     const s = await db.dailySummary.get(today);
     if (s) {
       await db.dailySummary.update(today, {
@@ -295,17 +300,21 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">身体与数据</h1>
-        {subTab === 'metrics' && (
-          <button
-            onClick={() => setShowMetricModal(true)}
-            className="flex items-center gap-1 px-3.5 py-2 rounded-full bg-emerald-500 text-white text-xs font-semibold active:scale-95"
-          >
-            <Plus className="w-3.5 h-3.5" /> 记体重/围度
-          </button>
-        )}
-      </div>
+      <CalendarBar
+        dateKey={dateKey}
+        onChange={onChangeDate}
+        clock={clock}
+        rightSlot={
+          subTab === 'metrics' ? (
+            <button
+              onClick={() => setShowMetricModal(true)}
+              className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500 text-white text-[11px] font-semibold active:scale-95"
+            >
+              <Plus className="w-3 h-3" /> 记体征
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* Sub-navigation */}
       <div className="grid grid-cols-3 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-900">
@@ -477,6 +486,9 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
                       <span className="font-semibold text-slate-800 dark:text-slate-100">
                         {m.date_key}
                       </span>
+                      <span className="text-[10px] text-slate-400 ml-1">
+                        {formatTimeHM(m.measured_at)}
+                      </span>
                       <span className="text-slate-400 ml-2">
                         {m.weight_kg ? `${m.weight_kg}kg` : ''}{' '}
                         {m.bmi ? `· BMI ${m.bmi}` : ''}{' '}
@@ -506,11 +518,13 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[11px] text-slate-400">目标总重量 (kg)</label>
-                <input
-                  type="number"
-                  step="2.5"
+                <NumberInput
+                  allowDecimal
+                  min={20}
+                  max={500}
+                  emptyFallback={60}
                   value={barbellTarget}
-                  onChange={(e) => setBarbellTarget(Number(e.target.value) || 0)}
+                  onChange={(v) => setBarbellTarget(v)}
                   className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-base font-bold tabular-nums outline-none"
                 />
               </div>
@@ -575,20 +589,24 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[11px] text-slate-400">完成重量 (kg)</label>
-                <input
-                  type="number"
-                  step="2.5"
+                <NumberInput
+                  allowDecimal
+                  min={0}
+                  max={600}
+                  emptyFallback={60}
                   value={rmWeight}
-                  onChange={(e) => setRmWeight(Number(e.target.value) || 0)}
+                  onChange={(v) => setRmWeight(v)}
                   className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-base font-bold tabular-nums outline-none"
                 />
               </div>
               <div>
                 <label className="text-[11px] text-slate-400">完成次数</label>
-                <input
-                  type="number"
+                <NumberInput
+                  min={1}
+                  max={50}
+                  emptyFallback={1}
                   value={rmReps}
-                  onChange={(e) => setRmReps(Math.max(1, Number(e.target.value) || 1))}
+                  onChange={(v) => setRmReps(v)}
                   className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-base font-bold tabular-nums outline-none"
                 />
               </div>
@@ -635,29 +653,35 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, profile }) => {
               </div>
               <div>
                 <label className="text-slate-400">出生年份</label>
-                <input
-                  type="number"
+                <NumberInput
+                  min={1940}
+                  max={2020}
+                  emptyFallback={1995}
                   value={profile.birthYear}
-                  onChange={(e) => updateProfile({ birthYear: Number(e.target.value) || 1995 })}
+                  onChange={(v) => updateProfile({ birthYear: v })}
                   className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 tabular-nums outline-none"
                 />
               </div>
               <div>
                 <label className="text-slate-400">身高 (cm)</label>
-                <input
-                  type="number"
+                <NumberInput
+                  min={100}
+                  max={240}
+                  emptyFallback={175}
                   value={profile.heightCm}
-                  onChange={(e) => updateProfile({ heightCm: Number(e.target.value) || 175 })}
+                  onChange={(v) => updateProfile({ heightCm: v })}
                   className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 tabular-nums outline-none"
                 />
               </div>
               <div>
                 <label className="text-slate-400">目标体重 (kg)</label>
-                <input
-                  type="number"
-                  step="0.5"
+                <NumberInput
+                  allowDecimal
+                  min={30}
+                  max={250}
+                  emptyFallback={70}
                   value={profile.targetWeightKg}
-                  onChange={(e) => updateProfile({ targetWeightKg: Number(e.target.value) || 70 })}
+                  onChange={(v) => updateProfile({ targetWeightKg: v })}
                   className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 tabular-nums outline-none"
                 />
               </div>

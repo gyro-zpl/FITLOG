@@ -13,7 +13,8 @@ import {
   X,
   CalendarDays,
   BookOpen,
-  Edit3
+  Edit3,
+  Minus
 } from 'lucide-react';
 import {
   db,
@@ -31,11 +32,17 @@ import type {
 } from '../db/types';
 import {
   calcEst1RM,
+  formatDisplayDate,
   formatDuration,
+  formatTimeHM,
   getDateKey,
+  getWeekdayIso,
   MUSCLE_LABELS,
   WEEKDAY_SHORT
 } from '../utils/health';
+import { CalendarBar } from '../components/CalendarBar';
+import { NumberInput } from '../components/NumberInput';
+import type { LiveClockState } from '../hooks/useLiveClock';
 
 interface ActiveExerciseBlock {
   exercise_id: number;
@@ -86,12 +93,16 @@ function playSoftBeep() {
 
 interface WorkoutPageProps {
   dateKey: string;
+  onChangeDate: (next: string) => void;
+  clock: LiveClockState;
   pendingStartPlan: WorkoutPlan | null | 'free';
   onConsumePendingStart: () => void;
 }
 
 export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   dateKey,
+  onChangeDate,
+  clock,
   pendingStartPlan,
   onConsumePendingStart
 }) => {
@@ -587,12 +598,12 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                     </div>
 
                     <div className="col-span-4">
-                      <input
-                        type="number"
-                        step="0.5"
+                      <NumberInput
+                        allowDecimal
+                        min={0}
+                        emptyFallback={0}
                         value={block.record_mode === 2 ? Math.round(s.duration_s / 60) : s.weight_kg}
-                        onChange={(e) => {
-                          const val = parseFloat(e.target.value) || 0;
+                        onChange={(val) => {
                           setBlocks((prev) =>
                             prev.map((x, idx) =>
                               idx !== bi
@@ -615,12 +626,12 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                     </div>
 
                     <div className="col-span-4">
-                      <input
-                        type="number"
-                        step={block.record_mode === 2 ? '0.1' : '1'}
+                      <NumberInput
+                        allowDecimal={block.record_mode === 2}
+                        min={0}
+                        emptyFallback={0}
                         value={block.record_mode === 2 ? Number((s.distance_m / 1000).toFixed(2)) : s.reps}
-                        onChange={(e) => {
-                          const val = parseFloat(e.target.value) || 0;
+                        onChange={(val) => {
                           setBlocks((prev) =>
                             prev.map((x, idx) =>
                               idx !== bi
@@ -784,18 +795,51 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   }
 
   // ==================== WORKOUT HUB (SCHEDULE / HISTORY / LIBRARY) ====================
+  const selectedWeekday = getWeekdayIso(dateKey);
+  const selectedDayPlan = (plans ?? []).find(
+    (p) => p.is_active === 1 && p.schedule_mode === 0 && p.weekdays.includes(selectedWeekday)
+  );
+  const selectedDaySessions = (sessions ?? []).filter((s) => s.date_key === dateKey);
+
   return (
     <div className="space-y-4 pb-24">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">训练</h1>
+      <CalendarBar
+        dateKey={dateKey}
+        onChange={onChangeDate}
+        clock={clock}
+        rightSlot={
+          <button
+            onClick={() => void startSession(undefined)}
+            className="flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-semibold active:scale-95 transition"
+          >
+            <Play className="w-3 h-3 fill-current" />
+            自由开练
+          </button>
+        }
+      />
+
+      {/* Selected Date Live Schedule Card */}
+      <section className="rounded-3xl bg-white dark:bg-[#111827] border border-slate-200/70 dark:border-slate-800/80 p-4 shadow-2xs flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium text-slate-400">
+            {formatDisplayDate(dateKey)} ({dateKey}) ·{' '}
+            {selectedDaySessions.length > 0 ? `已完成 ${selectedDaySessions.length} 场` : '日程安排'}
+          </div>
+          <div className="text-sm font-bold text-slate-900 dark:text-white truncate mt-0.5">
+            {selectedDaySessions.length > 0
+              ? selectedDaySessions.map((s) => s.title).join(' · ')
+              : selectedDayPlan
+              ? selectedDayPlan.name
+              : '休息 / 主动恢复日'}
+          </div>
+        </div>
         <button
-          onClick={() => void startSession(undefined)}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold active:scale-95 transition"
+          onClick={() => void startSession(selectedDayPlan)}
+          className="px-3.5 py-2 rounded-2xl bg-emerald-500 text-white text-xs font-semibold shrink-0 active:scale-95 transition"
         >
-          <Play className="w-3.5 h-3.5 fill-current" />
-          自由开练
+          {selectedDayPlan ? '按计划开练' : '记一场训练'}
         </button>
-      </div>
+      </section>
 
       {/* Segmented Control */}
       <div className="grid grid-cols-3 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-900">
@@ -931,7 +975,8 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-medium text-slate-400 tabular-nums">
-                          {s.date_key}
+                          {s.date_key} · {formatTimeHM(s.started_at)}
+                          {s.finished_at ? `-${formatTimeHM(s.finished_at)}` : ''}
                         </span>
                         {prCount > 0 && (
                           <span className="flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
@@ -1123,12 +1168,28 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   className="flex items-center justify-between px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/70 text-xs"
                 >
                   <span className="font-medium">{it.exercise_name}</span>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlan({
+                          ...editingPlan,
+                          items: editingPlan.items.map((x, i) =>
+                            i === idx ? { ...x, target_sets: Math.max(1, x.target_sets - 1) } : x
+                          )
+                        })
+                      }
+                      className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 active:scale-90"
+                      aria-label="减少一组"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <NumberInput
+                      min={1}
+                      max={30}
+                      emptyFallback={1}
                       value={it.target_sets}
-                      onChange={(e) => {
-                        const v = Math.max(1, Number(e.target.value) || 1);
+                      onChange={(v) => {
                         setEditingPlan({
                           ...editingPlan,
                           items: editingPlan.items.map((x, i) =>
@@ -1136,17 +1197,33 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                           )
                         });
                       }}
-                      className="w-10 text-center py-1 rounded-lg bg-white dark:bg-slate-900 tabular-nums"
+                      className="w-11 text-center py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold tabular-nums outline-none focus:border-emerald-500"
                     />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlan({
+                          ...editingPlan,
+                          items: editingPlan.items.map((x, i) =>
+                            i === idx ? { ...x, target_sets: Math.min(30, x.target_sets + 1) } : x
+                          )
+                        })
+                      }
+                      className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 active:scale-90"
+                      aria-label="增加一组"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
                     <span className="text-slate-400">组</span>
                     <button
+                      type="button"
                       onClick={() =>
                         setEditingPlan({
                           ...editingPlan,
                           items: editingPlan.items.filter((_, i) => i !== idx)
                         })
                       }
-                      className="text-slate-400 hover:text-rose-500"
+                      className="text-slate-400 hover:text-rose-500 ml-0.5"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1243,10 +1320,12 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   </option>
                 ))}
               </select>
-              <input
-                type="number"
+              <NumberInput
+                min={0}
+                max={600}
+                emptyFallback={60}
                 value={newExRest}
-                onChange={(e) => setNewExRest(Number(e.target.value) || 60)}
+                onChange={(v) => setNewExRest(v)}
                 placeholder="默认休息(秒)"
                 className="px-3 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm outline-none tabular-nums"
               />

@@ -24,15 +24,18 @@ import {
 import type { UserProfile, WorkoutPlan } from '../db/types';
 import {
   formatDuration,
+  formatElapsedHMS,
   getBmiStatus,
   getWeekdayIso
 } from '../utils/health';
 import { CalorieRing, MacroBar } from '../components/Charts';
-import { DateStrip } from '../components/DateStrip';
+import { CalendarBar } from '../components/CalendarBar';
+import type { LiveClockState } from '../hooks/useLiveClock';
 
 interface DashboardPageProps {
   dateKey: string;
   onChangeDate: (next: string) => void;
+  clock: LiveClockState;
   profile: UserProfile;
   onStartWorkout: (plan?: WorkoutPlan) => void;
   onGoTab: (tab: 'home' | 'workout' | 'nutrition' | 'body') => void;
@@ -41,22 +44,16 @@ interface DashboardPageProps {
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   dateKey,
   onChangeDate,
+  clock,
   profile,
   onStartWorkout,
   onGoTab
 }) => {
   const [quickWeight, setQuickWeight] = useState('');
-  const [fastingTick, setFastingTick] = useState(Date.now());
 
   useEffect(() => {
     void getOrCreateDailySummary(dateKey);
   }, [dateKey]);
-
-  useEffect(() => {
-    if (!profile.enableFasting || !profile.fastingStartedAt) return;
-    const t = setInterval(() => setFastingTick(Date.now()), 30000);
-    return () => clearInterval(t);
-  }, [profile.enableFasting, profile.fastingStartedAt]);
 
   const summary = useLiveQuery(() => db.dailySummary.get(dateKey), [dateKey]);
   const workoutPlans = useLiveQuery(() => db.workoutPlans.where('is_active').equals(1).toArray(), []);
@@ -116,17 +113,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     ? Math.min(100, Math.round((summary.water_ml / Math.max(1, summary.target_water_ml)) * 100))
     : 0;
 
-  const fastingElapsedHours = profile.fastingStartedAt
-    ? Math.max(0, (fastingTick - profile.fastingStartedAt) / 3600000)
+  const fastingElapsedMs = profile.fastingStartedAt
+    ? Math.max(0, clock.now.getTime() - profile.fastingStartedAt)
     : 0;
 
   return (
     <div className="space-y-4 pb-24">
-      <DateStrip
+      <CalendarBar
         dateKey={dateKey}
         onChange={onChangeDate}
+        clock={clock}
         rightSlot={
-          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+          <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
             {summary?.nutrition_plan_name ?? '标准目标'}
           </span>
         }
@@ -398,7 +396,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
               <div className="text-xs text-slate-400 tabular-nums mt-0.5">
                 {profile.fastingStartedAt
-                  ? `已断食 ${fastingElapsedHours.toFixed(1)}h / 目标 ${profile.fastingGoalHours}h`
+                  ? `已断食 ${formatElapsedHMS(fastingElapsedMs)} / 目标 ${profile.fastingGoalHours}h`
                   : '当前处于进食窗口'}
               </div>
             </div>

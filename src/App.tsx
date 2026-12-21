@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Activity, Dumbbell, LayoutGrid, Utensils } from 'lucide-react';
 import { db, ensureDatabaseReady } from './db/database';
 import { DEFAULT_USER_PROFILE } from './db/seedData';
 import type { WorkoutPlan } from './db/types';
-import { getDateKey } from './utils/health';
+import { useLiveClock } from './hooks/useLiveClock';
 import { DashboardPage } from './pages/DashboardPage';
 import { WorkoutPage } from './pages/WorkoutPage';
 import { NutritionPage } from './pages/NutritionPage';
@@ -47,10 +47,21 @@ class PageErrorBoundary extends React.Component<
 }
 
 export default function App() {
+  const clock = useLiveClock();
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<TabKey>('home');
-  const [dateKey, setDateKey] = useState<string>(() => getDateKey());
+  const [dateKey, setDateKey] = useState<string>(() => clock.todayKey);
+  const prevTodayRef = useRef<string>(clock.todayKey);
   const [pendingStartPlan, setPendingStartPlan] = useState<WorkoutPlan | null | 'free'>(null);
+
+  // Auto-advance selected date when real clock crosses midnight (if user was on "today")
+  useEffect(() => {
+    if (clock.todayKey !== prevTodayRef.current) {
+      const oldToday = prevTodayRef.current;
+      prevTodayRef.current = clock.todayKey;
+      setDateKey((curr) => (curr === oldToday ? clock.todayKey : curr));
+    }
+  }, [clock.todayKey]);
 
   useEffect(() => {
     void ensureDatabaseReady().then(() => setReady(true));
@@ -87,6 +98,7 @@ export default function App() {
             <DashboardPage
               dateKey={dateKey}
               onChangeDate={setDateKey}
+              clock={clock}
               profile={profile}
               onGoTab={setTab}
               onStartWorkout={(plan) => {
@@ -98,14 +110,18 @@ export default function App() {
           {tab === 'workout' && (
             <WorkoutPage
               dateKey={dateKey}
+              onChangeDate={setDateKey}
+              clock={clock}
               pendingStartPlan={pendingStartPlan}
               onConsumePendingStart={() => setPendingStartPlan(null)}
             />
           )}
           {tab === 'nutrition' && (
-            <NutritionPage dateKey={dateKey} onChangeDate={setDateKey} />
+            <NutritionPage dateKey={dateKey} onChangeDate={setDateKey} clock={clock} />
           )}
-          {tab === 'body' && <BodyPage dateKey={dateKey} profile={profile} />}
+          {tab === 'body' && (
+            <BodyPage dateKey={dateKey} onChangeDate={setDateKey} clock={clock} profile={profile} />
+          )}
         </PageErrorBoundary>
       </main>
 

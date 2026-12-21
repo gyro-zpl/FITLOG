@@ -1,6 +1,7 @@
 node_modules/
 dist/
 android/
+assets/*.png
 package-lock.json
 tsconfig.tsbuildinfo
 .DS_Store

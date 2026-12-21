@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'FitLog · 极简训练与饮食',
-        short_name: 'FitLog',
+        name: 'FIGLOG',
+        short_name: 'FIGLOG',
         description: '本地优先、极速响应的训练日程、饮食计划与身体数据记录应用',
         theme_color: '#0f172a',
         background_color: '#f8fafc',

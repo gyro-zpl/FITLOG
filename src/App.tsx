@@ -12,6 +12,40 @@ import { BodyPage } from './pages/BodyPage';
 
 type TabKey = 'home' | 'workout' | 'nutrition' | 'body';
 
+class PageErrorBoundary extends React.Component<
+  { onReset: () => void; children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="my-10 p-5 rounded-3xl bg-white dark:bg-[#111827] border border-rose-500/30 space-y-3">
+          <h2 className="text-base font-bold text-rose-500">页面渲染异常</h2>
+          <p className="text-xs text-slate-500 break-all font-mono">
+            {this.state.error.message}
+          </p>
+          <button
+            onClick={() => {
+              this.setState({ error: null });
+              this.props.onReset();
+            }}
+            className="w-full py-2.5 rounded-2xl bg-slate-900 dark:bg-emerald-500 text-white text-xs font-semibold"
+          >
+            返回首页重试
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<TabKey>('home');
@@ -46,31 +80,33 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen min-h-dvh bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
       <main className="max-w-md mx-auto px-4 safe-top pt-3">
-        {tab === 'home' && (
-          <DashboardPage
-            dateKey={dateKey}
-            onChangeDate={setDateKey}
-            profile={profile}
-            onGoTab={setTab}
-            onStartWorkout={(plan) => {
-              setPendingStartPlan(plan ?? 'free');
-              setTab('workout');
-            }}
-          />
-        )}
-        {tab === 'workout' && (
-          <WorkoutPage
-            dateKey={dateKey}
-            pendingStartPlan={pendingStartPlan}
-            onConsumePendingStart={() => setPendingStartPlan(null)}
-          />
-        )}
-        {tab === 'nutrition' && (
-          <NutritionPage dateKey={dateKey} onChangeDate={setDateKey} />
-        )}
-        {tab === 'body' && <BodyPage dateKey={dateKey} profile={profile} />}
+        <PageErrorBoundary key={tab} onReset={() => setTab('home')}>
+          {tab === 'home' && (
+            <DashboardPage
+              dateKey={dateKey}
+              onChangeDate={setDateKey}
+              profile={profile}
+              onGoTab={setTab}
+              onStartWorkout={(plan) => {
+                setPendingStartPlan(plan ?? 'free');
+                setTab('workout');
+              }}
+            />
+          )}
+          {tab === 'workout' && (
+            <WorkoutPage
+              dateKey={dateKey}
+              pendingStartPlan={pendingStartPlan}
+              onConsumePendingStart={() => setPendingStartPlan(null)}
+            />
+          )}
+          {tab === 'nutrition' && (
+            <NutritionPage dateKey={dateKey} onChangeDate={setDateKey} />
+          )}
+          {tab === 'body' && <BodyPage dateKey={dateKey} profile={profile} />}
+        </PageErrorBoundary>
       </main>
 
       {/* Bottom Tab Bar */}

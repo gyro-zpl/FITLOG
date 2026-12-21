@@ -860,7 +860,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
-                      onClick={() => setEditingPlan(structuredClone(plan))}
+                      onClick={() => setEditingPlan(JSON.parse(JSON.stringify(plan)) as WorkoutPlan)}
                       className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500"
                       aria-label="编辑计划"
                     >

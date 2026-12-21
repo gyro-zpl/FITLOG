@@ -55,6 +55,12 @@ export class FitLogDB extends Dexie {
       bodyMetrics: '++id, date_key, [date_key+measured_at], measured_at',
       bodyPhotos: '++id, date_key, angle, created_at'
     });
+
+    // v2: Add standalone created_at index on workoutSets for fast recent history queries
+    this.version(2).stores({
+      workoutSets:
+        '++id, session_id, date_key, exercise_id, created_at, [exercise_id+is_completed+created_at], [exercise_id+is_completed+est_1rm_kg], [session_id+exercise_order+set_index]'
+    });
   }
 }
 

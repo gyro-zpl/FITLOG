@@ -433,7 +433,7 @@ export async function getExerciseBest1RM(exerciseId: number, excludeSessionId?: 
 /** Export entire local database as a single portable JSON backup */
 export async function exportFullBackupJson(): Promise<string> {
   const payload = {
-    app: 'FIGLOG',
+    app: 'FITLOG',
     version: 1,
     exportedAt: new Date().toISOString(),
     data: {
@@ -456,8 +456,8 @@ export async function exportFullBackupJson(): Promise<string> {
 
 export async function importFullBackupJson(rawJson: string): Promise<void> {
   const parsed = JSON.parse(rawJson);
-  if (!parsed?.data || (parsed.app !== 'FIGLOG' && parsed.app !== 'FitLog')) {
-    throw new Error('无效的 FIGLOG 备份文件');
+  if (!parsed?.data || !['FITLOG', 'FIGLOG', 'FitLog'].includes(parsed.app)) {
+    throw new Error('无效的 FITLOG 备份文件');
   }
   const d = parsed.data;
   await db.transaction(

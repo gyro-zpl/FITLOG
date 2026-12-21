@@ -1,4 +1,4 @@
-# FIGLOG · 极简训练与饮食记录 App（鸿蒙 4 兼容版）
+# FITLOG · 极简训练与饮食记录 App（鸿蒙 4 兼容版）
 
 纯本地优先（Local-First）、零服务器依赖、毫秒级响应的个人健康记录应用。基于 **React + TypeScript + Tailwind CSS + Dexie (IndexedDB) + PWA + Capacitor** 构建，既可直接作为离线 PWA 添加到鸿蒙 4 桌面，也可一键打包成 `.apk` 安装到鸿蒙 4 手机。
 
@@ -19,4 +19,4 @@ npm run dev
 1. **方式一（无需打包，立刻上鸿蒙 4 手机）**：
    确保手机与电脑在同一 Wi-Fi 下，用鸿蒙 4 浏览器打开终端显示的局域网地址，点击浏览器菜单「添加到桌面」，即可以全屏原生感、100% 离线运行。
 2. **方式二（免装 Android Studio，云端自动出 APK）**：
-   推送代码至 GitHub 后，`.github/workflows/build-apk.yml` 会自动生成自适应图标并编译 APK，在 Actions 页面直接下载 `FIGLOG-HarmonyOS4-APK` 安装到鸿蒙 4 手机。
+   推送代码至 GitHub 后，`.github/workflows/build-apk.yml` 会自动生成自适应图标并编译 APK，在 Actions 页面直接下载 `FITLOG-HarmonyOS4-APK` 安装到鸿蒙 4 手机。

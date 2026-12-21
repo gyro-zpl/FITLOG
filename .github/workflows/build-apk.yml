@@ -1,4 +1,4 @@
-name: Build FIGLOG HarmonyOS 4 APK
+name: Build FITLOG HarmonyOS 4 APK
 
 on:
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Render FIGLOG adaptive icons & splash screen
+      - name: Render FITLOG adaptive icons & splash screen
         run: |
           sudo apt-get update && sudo apt-get install -y librsvg2-bin
           rsvg-convert -w 1024 -h 1024 public/icon.svg -o assets/icon-only.png
@@ -52,5 +52,5 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FIGLOG-HarmonyOS4-APK
+          name: FITLOG-HarmonyOS4-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk

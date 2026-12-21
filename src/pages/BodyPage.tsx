@@ -215,7 +215,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, onChangeDate, clock
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `FIGLOG-backup-${clock.todayKey}.json`;
+    a.download = `FITLOG-backup-${clock.todayKey}.json`;
     a.click();
     URL.revokeObjectURL(url);
     flash('已导出完整本地 JSON 备份');
@@ -244,7 +244,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ dateKey, onChangeDate, clock
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `FIGLOG-body-${clock.todayKey}.csv`;
+    a.download = `FITLOG-body-${clock.todayKey}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     flash('已导出 CSV 表格');

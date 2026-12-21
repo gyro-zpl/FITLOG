@@ -1,0 +1,108 @@
+import React, { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Activity, Dumbbell, LayoutGrid, Utensils } from 'lucide-react';
+import { db, ensureDatabaseReady } from './db/database';
+import { DEFAULT_USER_PROFILE } from './db/seedData';
+import type { WorkoutPlan } from './db/types';
+import { getDateKey } from './utils/health';
+import { DashboardPage } from './pages/DashboardPage';
+import { WorkoutPage } from './pages/WorkoutPage';
+import { NutritionPage } from './pages/NutritionPage';
+import { BodyPage } from './pages/BodyPage';
+
+type TabKey = 'home' | 'workout' | 'nutrition' | 'body';
+
+export default function App() {
+  const [ready, setReady] = useState(false);
+  const [tab, setTab] = useState<TabKey>('home');
+  const [dateKey, setDateKey] = useState<string>(() => getDateKey());
+  const [pendingStartPlan, setPendingStartPlan] = useState<WorkoutPlan | null | 'free'>(null);
+
+  useEffect(() => {
+    void ensureDatabaseReady().then(() => setReady(true));
+  }, []);
+
+  const profile = useLiveQuery(() => db.userProfile.get(1), [], DEFAULT_USER_PROFILE) ?? DEFAULT_USER_PROFILE;
+
+  // Apply light/dark/system theme cleanly
+  useEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = profile.theme === 'dark' || (profile.theme === 'system' && mq.matches);
+      root.classList.toggle('dark', dark);
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [profile.theme]);
+
+  if (!ready) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center bg-slate-50 dark:bg-[#090d16]">
+        <div className="text-sm font-medium text-slate-400">正在加载本地健康库...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
+      <main className="max-w-md mx-auto px-4 safe-top pt-3">
+        {tab === 'home' && (
+          <DashboardPage
+            dateKey={dateKey}
+            onChangeDate={setDateKey}
+            profile={profile}
+            onGoTab={setTab}
+            onStartWorkout={(plan) => {
+              setPendingStartPlan(plan ?? 'free');
+              setTab('workout');
+            }}
+          />
+        )}
+        {tab === 'workout' && (
+          <WorkoutPage
+            dateKey={dateKey}
+            pendingStartPlan={pendingStartPlan}
+            onConsumePendingStart={() => setPendingStartPlan(null)}
+          />
+        )}
+        {tab === 'nutrition' && (
+          <NutritionPage dateKey={dateKey} onChangeDate={setDateKey} />
+        )}
+        {tab === 'body' && <BodyPage dateKey={dateKey} profile={profile} />}
+      </main>
+
+      {/* Bottom Tab Bar */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/85 dark:bg-[#0d1321]/85 backdrop-blur-lg border-t border-slate-200/70 dark:border-slate-800/80 safe-bottom">
+        <div className="max-w-md mx-auto grid grid-cols-4 px-2 pt-1.5 pb-1">
+          {(
+            [
+              { id: 'home', label: '今日', icon: LayoutGrid },
+              { id: 'workout', label: '训练', icon: Dumbbell },
+              { id: 'nutrition', label: '饮食', icon: Utensils },
+              { id: 'body', label: '身体', icon: Activity }
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-2xl transition active:scale-95 ${
+                  active
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${active ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
+                <span className="text-[11px] font-semibold">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/components/charts.tsx","./src/components/datestrip.tsx","./src/db/database.ts","./src/db/seeddata.ts","./src/db/types.ts","./src/pages/bodypage.tsx","./src/pages/dashboardpage.tsx","./src/pages/nutritionpage.tsx","./src/pages/workoutpage.tsx","./src/utils/health.ts"],"errors":true,"version":"5.9.3"}
